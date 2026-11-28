@@ -8788,12 +8788,18 @@ function renderSpesa(){
       </div>`;
   }
 
-  const missingDays = allPlannedShoppingMeals()
+  // Piatti dei prossimi pasti senza ingredienti salvati (i giorni passati non
+  // contano più): il nome si tocca per aggiungerli, la ✕ nasconde l'avviso.
+  const missingByDish = {};
+  allPlannedShoppingMeals().filter(m => !m.isPast)
     .flatMap(({giorno,dateLabel,principale,contorni})=> [principale, ...contorni].map(nome=>({giorno, dateLabel, nome})))
-    .filter(d => !(getIngredientsFor(d.nome) && getIngredientsFor(d.nome).length));
-  const missingBanner = missingDays.length ? `
+    .filter(d => !(getIngredientsFor(d.nome) && getIngredientsFor(d.nome).length) && !state.shopDismissed['noing_' + d.nome])
+    .forEach(d => { (missingByDish[d.nome] = missingByDish[d.nome] || []).push(`${d.giorno} ${d.dateLabel}`); });
+  const missingNames = Object.keys(missingByDish);
+  const missingBanner = missingNames.length ? `
     <div class="missing-ing-banner">
-      ⚠️ Ingredienti non ancora salvati per: ${missingDays.map(d=>`${escapeHtml(d.giorno)} ${escapeHtml(d.dateLabel)} (${escapeHtml(d.nome)})`).join(', ')}. Aprili dal Menù per aggiungerli.
+      <div>⚠️ Ingredienti non ancora salvati. Tocca un piatto per aggiungerli.</div>
+      ${missingNames.map(n => `<div class="missing-ing-row"><button type="button" class="missing-ing-item" data-missing-ing-open="${escapeAttr(n)}">${escapeHtml(n)}</button><span class="missing-ing-days">${escapeHtml(missingByDish[n].join(', '))}</span><button type="button" class="btn is-icon missing-ing-x" data-missing-ing-dismiss="${escapeAttr(n)}" aria-label="Non mostrare più l'avviso per ${escapeAttr(n)}">✕</button></div>`).join('')}
     </div>` : '';
 
   const addIngQuery = (state.addIngName || '').trim().toLowerCase();
@@ -14457,6 +14463,18 @@ function renderNewRecipePage(){
   return managePageHtml({ key: 'new-recipe', title: 'Aggiungi ricetta', closeAttr: 'data-close-new-recipe', body,
     footer: `<button type="button" class="btn is-solid is-block" data-new-recipe-create>Crea</button>` });
 }
+// Avviso "Ingredienti non ancora salvati" in Spesa: apre la ricetta per aggiungerli
+// o nasconde l'avviso per quel piatto.
+document.addEventListener('click', e=>{
+  const open = e.target.closest && e.target.closest('[data-missing-ing-open]');
+  if(open){
+    if(state.tab !== 'prep'){ if(!state.settingsReturnTab) state.settingsReturnTab = state.tab; state.tab = 'prep'; }
+    state.recipeEditName = open.dataset.missingIngOpen;
+    render(); return;
+  }
+  const dismiss = e.target.closest && e.target.closest('[data-missing-ing-dismiss]');
+  if(dismiss){ state.shopDismissed['noing_' + dismiss.dataset.missingIngDismiss] = true; persist(); render(); }
+}, true);
 function createNewRecipeFromPage(){
   const name = (state.newRecipeName || '').trim();
   if(!name){ state.newRecipeError = 'Inserisci un nome.'; render(); return; }

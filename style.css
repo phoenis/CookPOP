@@ -2896,3 +2896,9 @@ html, body, button, .btn, input, select{ touch-action:manipulation; }
 .day-menu-empty-text{ flex:1; min-width:0; }
 .day-menu-empty-plus{ font-size:var(--text-large); color:var(--gold); flex-shrink:0; }
 .day-menu-empty-text{ font-size:var(--text-small); font-style:italic; }
+
+/* Avviso ingredienti mancanti in Spesa: una riga per piatto, toccabile */
+.missing-ing-row{ display:flex; align-items:center; gap:var(--space-xsmall); margin-top:var(--space-xxsmall, .25rem); }
+.missing-ing-item{ background:transparent; border:0; padding:0; font:inherit; font-weight:var(--weight-semibold, 600); color:inherit; text-decoration:underline; cursor:pointer; text-align:left; }
+.missing-ing-days{ flex:1; min-width:0; opacity:.85; }
+.missing-ing-x{ flex-shrink:0; color:inherit; }
