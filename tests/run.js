@@ -5264,6 +5264,36 @@ test('Pasto senza piatti: resta il box con l\'etichetta e "Niente in programma",
   eq(page.errors, [], 'errori JS');
 });
 
+test('Spesa: l\'avviso "Ingredienti non ancora salvati" conta solo i prossimi pasti, si tocca per aggiungerli e si può nascondere', async ({ page }) => {
+  await page.evaluate(() => {
+    state.whatsNewSeenBy = Object.assign({}, state.whatsNewSeenBy, {[whatsNewViewerKey()]: WHATS_NEW.version});
+    generateWeek(1);
+    state.customRecipes['Spetzle'] = { nome: 'Spetzle' };
+    addMealDish(1, 2, 'cena', 'Spetzle');
+    state.tab = 'spesa'; render();
+  });
+  const item = page.locator('[data-missing-ing-open="Spetzle"]');
+  eq(await item.count(), 1, 'avviso con il piatto senza ingredienti');
+  // un pasto passato non genera avvisi (si simulano un pasto passato e uno futuro, senza dipendere dal giorno in cui gira il test)
+  await page.evaluate(() => {
+    state.customRecipes['Vecchio piatto'] = { nome: 'Vecchio piatto' };
+    window.allPlannedShoppingMeals = () => [
+      { weekIdx: 0, i: 0, meal: 'cena', key: '0_0_cena', giorno: 'Lunedì', dateLabel: '23 nov', isPast: true, principale: 'Vecchio piatto', contorni: [] },
+      { weekIdx: 1, i: 2, meal: 'cena', key: '1_2_cena', giorno: 'Mercoledì', dateLabel: '2 dic', isPast: false, principale: 'Spetzle', contorni: [] }
+    ];
+    render();
+  });
+  eq(await page.locator('[data-missing-ing-open="Vecchio piatto"]').count(), 0, 'nessun avviso per un pasto passato');
+  eq(await page.locator('[data-missing-ing-open="Spetzle"]').count(), 1, 'avviso per il pasto futuro');
+  await item.click();
+  const r = await page.evaluate(() => ({ tab: state.tab, edit: state.recipeEditName }));
+  eq(r, { tab: 'prep', edit: 'Spetzle' });
+  await page.evaluate(() => { state.recipeEditName = null; state.tab = 'spesa'; render(); });
+  await page.click('[data-missing-ing-dismiss="Spetzle"]');
+  eq(await page.locator('[data-missing-ing-open="Spetzle"]').count(), 0, 'avviso nascosto');
+  eq(page.errors, [], 'errori JS');
+});
+
 (async () => {
   const filter = process.argv[2] || '';
   const server = await startServer();
