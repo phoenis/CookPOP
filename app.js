@@ -1444,7 +1444,7 @@ function moveShopRowToPantry(cb, opts){
     return;
   }
   const fallback = info.qtyDefault;
-  const rawQty = (typeof state.shopQty[rowKey] === 'number') ? state.shopQty[rowKey] : (Number.isNaN(fallback) || fallback === undefined ? 0 : fallback);
+  const rawQty = (opts && typeof opts.qty === 'number') ? opts.qty : (typeof state.shopQty[rowKey] === 'number') ? state.shopQty[rowKey] : (Number.isNaN(fallback) || fallback === undefined ? 0 : fallback);
   // Quantità non indicata (segnaposto "–"): conta come 1, cioè "c'è".
   const qty = rawQty > 0 ? rawQty : 1;
   // Se in Dispensa è già impostata "Non mostrare" per questo ingrediente,
@@ -9489,7 +9489,8 @@ function openMoveModal(){
     const ex = resolvePantryItem(info.name);
     const luogo = (ex && ex.luogo) || inventoryGuessLuogo(info.name, inventoryDept(info.name));
     const chosen = (state.shopExpiry || {})[info.rowKey];
-    rows.push({ ...info, luogo, scad: chosen === 'none' ? '' : (chosen || moveDefaultScad(info.name, luogo)), userScad: !!chosen });
+    const qty0 = (typeof state.shopQty[info.rowKey] === 'number') ? state.shopQty[info.rowKey] : (Number.isFinite(info.qtyDefault) ? info.qtyDefault : 0);
+    rows.push({ ...info, luogo, qty: qty0, scad: chosen === 'none' ? '' : (chosen || moveDefaultScad(info.name, luogo)), userScad: !!chosen });
   });
   if(!rows.length) return;
   state.moveModal = { rows, pop: null };
@@ -9661,7 +9662,8 @@ function renderMoveModal(){
           <button type="button" class="move-pop-opt${!r.scad ? ' active' : ''}" data-move-scad="${i}:"><span>Nessuna scadenza</span></button>
         </div>` : '';
     return `<div class="move-row${r.edited ? ' is-edited' : ''}">
-      <div class="move-row-main"><span class="move-row-name">${escapeHtml(r.name)}</span><span class="move-row-qty">${qty}${r.edited ? ' · modificato' : ''}</span></div>
+      <div class="move-row-main"><span class="move-row-name">${escapeHtml(r.name)}</span>
+        <span class="move-qty-edit"><button type="button" class="btn is-icon move-qty-btn" data-move-qty-step="${i}:-1" aria-label="Diminuisci la quantità di ${escapeAttr(r.name)}">−</button><input type="number" inputmode="decimal" min="0" step="${qtyStepFor(r.unit || '')}" class="move-qty-input" data-move-qty-input="${i}" value="${r.qty > 0 ? r.qty : ''}" placeholder="–" aria-label="Quantità di ${escapeAttr(r.name)}"><span class="move-qty-unit">${r.unit ? escapeHtml(UNIT_SHORT[r.unit] || r.unit) : ''}</span><button type="button" class="btn is-icon move-qty-btn" data-move-qty-step="${i}:1" aria-label="Aumenta la quantità di ${escapeAttr(r.name)}">+</button></span></div>
       <div class="move-cell"><button type="button" class="move-chip${r.edited ? ' is-edited' : ''}" data-move-pop="${i}:l" aria-haspopup="listbox">${moveLuogoChip(r)}</button>${luogoPop}</div>
       <div class="move-cell"><button type="button" class="move-chip${r.scad ? '' : ' is-empty'}${r.edited && r.userScad ? ' is-edited' : ''}" data-move-pop="${i}:s" aria-haspopup="listbox">${escapeHtml(scadLabel)}</button>${scadPop}</div>
     </div>`;
@@ -9746,13 +9748,15 @@ document.addEventListener('click', e=>{
   const open = t.closest('[data-move-pop]');
   if(open){ const [i, kind] = open.dataset.movePop.split(':'); const r = open.getBoundingClientRect(); m.pop = (m.pop && m.pop.i === parseInt(i, 10) && m.pop.kind === kind) ? null : { i: parseInt(i, 10), kind, left: r.left, right: r.right, top: r.top, bottom: r.bottom }; moveRender(); return; }
   if(m.pop && !t.closest('.move-pop')){ m.pop = null; moveRender(); if(!t.closest('[data-move-confirm]')) return; }
+  const qs = t.closest('[data-move-qty-step]');
+  if(qs){ const [i, d] = qs.dataset.moveQtyStep.split(':'); const r = row(i); if(r){ r.qty = Math.max(0, Math.round(((r.qty || 0) + parseInt(d, 10) * qtyStepFor(r.unit || '')) * 100) / 100); } moveRender(); return; }
   const lu = t.closest('[data-move-luogo]');
   if(lu){ const [i, l] = lu.dataset.moveLuogo.split(':'); const r = row(i); if(r){ if(r.luogo !== l) r.edited = true; r.luogo = l; if(!r.userScad) r.scad = moveDefaultScad(r.name, l); } m.pop = null; moveRender(); return; }
   const sc = t.closest('[data-move-scad]');
   if(sc){ const idx = sc.dataset.moveScad.indexOf(':'); const r = row(sc.dataset.moveScad.slice(0, idx)); if(r){ r.scad = sc.dataset.moveScad.slice(idx + 1); r.userScad = true; r.edited = true; } m.pop = null; moveRender(); return; }
   if(t.closest('[data-move-confirm]')){
     const snaps = [];
-    m.rows.forEach(r=>{ snaps.push(snapshotShopRowForUndo(r)); moveShopRowToPantry(r, { luogo: r.luogo, scad: r.scad }); });
+    m.rows.forEach(r=>{ snaps.push(snapshotShopRowForUndo(r)); moveShopRowToPantry(r, { luogo: r.luogo, scad: r.scad, qty: r.qty }); });
     closeMoveModal(); persist(); render();
     if(snaps.length) showUndoToast(snaps.length === 1 ? 'Spostato in Dispensa' : `${snaps.length} articoli spostati in Dispensa`, ()=>{
       snaps.forEach(restoreShopRowSnapshot);
@@ -9760,6 +9764,13 @@ document.addEventListener('click', e=>{
     });
   }
 }, true);
+document.addEventListener('input', e=>{
+  const qi = e.target.closest && e.target.closest('[data-move-qty-input]');
+  if(!qi || !state.moveModal) return;
+  const r = state.moveModal.rows[parseInt(qi.dataset.moveQtyInput, 10)];
+  const v = parseFloat(String(qi.value).replace(',', '.'));
+  if(r) r.qty = Number.isFinite(v) && v > 0 ? v : 0;
+});
 document.addEventListener('change', e=>{
   const inp = e.target.closest && e.target.closest('[data-move-date]');
   if(!inp || !state.moveModal) return;

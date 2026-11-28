@@ -5294,6 +5294,23 @@ test('Spesa: l\'avviso "Ingredienti non ancora salvati" conta solo i prossimi pa
   eq(page.errors, [], 'errori JS');
 });
 
+test('spesa: in "Metti in dispensa" si cambia la quantità (− / numero / +) e in Dispensa finisce quella scelta', async ({ page }) => {
+  await page.evaluate(() => {
+    ['zucchine','petto di pollo'].forEach(k => delete state.pantryItems[k]);
+    state.shopExtras = { e1: { ingrediente: 'Zucchine', qta: '4' }, e2: { ingrediente: 'Petto di pollo', qta: '300 g' } };
+    state.shopChecked = { e1: true, e2: true }; state.tab = 'spesa'; state.shopView = 'reparto'; render();
+  });
+  await page.click('#move-checked-to-pantry');
+  const idx = await page.evaluate(() => ({ z: state.moveModal.rows.findIndex(r => r.name === 'Zucchine'), p: state.moveModal.rows.findIndex(r => r.name === 'Petto di pollo'), qz: state.moveModal.rows.find(r => r.name === 'Zucchine').qty, qp: state.moveModal.rows.find(r => r.name === 'Petto di pollo').qty }));
+  eq([idx.qz, idx.qp], [4, 300], 'quantità proposte');
+  await page.click(`[data-move-qty-step="${idx.z}:-1"]`);   // 4 -> 3 pezzi
+  await page.fill(`[data-move-qty-input="${idx.p}"]`, '450'); // 300 g -> 450 g a mano
+  await page.click('[data-move-confirm]');
+  const r = await page.evaluate(() => ({ z: state.pantryItems['zucchine'].qty, p: state.pantryItems['petto di pollo'].qty, open: !!document.querySelector('.move-sheet') }));
+  eq(r, { z: 3, p: 450, open: false });
+  eq(page.errors, [], 'errori JS');
+});
+
 (async () => {
   const filter = process.argv[2] || '';
   const server = await startServer();
