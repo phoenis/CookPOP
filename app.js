@@ -6164,10 +6164,12 @@ function render(){
   if(state.tab === 'dispensa') html = renderDispensa();
   // Una sola scrittura: con "innerHTML +=" il browser riserializzava e
   // riparsava l'intero pannello per ogni pezzo aggiunto (3 volte a render).
+  stashFastScan(); // la fotocamera di Spesa veloce non si ferma a ogni render
   panel.innerHTML = html + renderNewRecipePage() + renderBackupPage() + renderAppearancePage() + renderGenGeneralPage() + renderMembersPage() + renderOnboardingPage() + renderProfilePage() + renderAislesPage() + renderStoresPage() + renderFreezerPrepSheet() + renderExpiryEstimatesPage() + renderRecipeImportPage() + renderCookbookModals() + renderCardsPages() + renderCookModePage() + renderAddSheet() + renderUndoToast() + renderWhatsNewModal();
   restoreRecipeEditForm(editSnap);
   endPageRender();
   attachHandlers();
+  syncFastScan();
   syncCardWakeLock();
   restoreInnerScroll(panel, scrolls);
   restoreFocus(panel, focus);
@@ -8504,7 +8506,7 @@ function renderSpesa(){
     completedMap[k].qtas.push(...(it.qtas || [it.qta]));
     completedMap[k].keys.push(...(it.keys || [it.key]));
   };
-  if(['reparto','categoria','az','ordine'].includes(state.shopView)){
+  if(['reparto','categoria','az','ordine','veloce'].includes(state.shopView)){
     // Solo reparto merceologico, niente più negozio: si compra dove capita.
     // I "Finiti in Dispensa" vanno nel loro reparto dedicato invece che in "Altro"
     // (o nel reparto merceologico vero, che a colpo d'occhio non spiegherebbe il perché sono lì)
@@ -8572,7 +8574,7 @@ function renderSpesa(){
       sortedDepts = (byDept.__az.length ? ['__az'] : []).concat(deptsPresent.includes('finiti') ? ['finiti'] : []);
     }
     // "Ordine spesa": lista unica, senza titoli, trascinabile (vedi shopOrderApply).
-    if(state.shopView === 'ordine'){
+    if(shopIsOrder()){
       const aisleRank = new Map(shopAisleOrder().map((d, i) => [d, i]));
       byDept.__az = shopOrderApply(mergedList.filter(it => it.dept !== 'finiti' && !isItemChecked(it.keys, it.ingrediente)), it => aisleRank.has(it.dept) ? aisleRank.get(it.dept) : 999);
       sortedDepts = (byDept.__az.length ? ['__az'] : []).concat(deptsPresent.includes('finiti') ? ['finiti'] : []);
@@ -8580,7 +8582,7 @@ function renderSpesa(){
     hasFinitiThisView = deptsPresent.includes('finiti');
     // Con i negozi la lista unica (A-Z, Spesa) si divide in una per negozio.
     // I negozi valgono solo per la modalità "Spesa": le altre restano per reparto, per pasto o A-Z.
-    const useStores = stores.length && state.shopView === 'ordine';
+    const useStores = stores.length && shopIsOrder();
     if(useStores && byDept.__az){
       const parts = {};
       byDept.__az.forEach(it => { const sid = shopStoreOfDept(it.dept) || ''; (parts[sid] = parts[sid] || []).push(it); });
@@ -8634,7 +8636,7 @@ function renderSpesa(){
           ${finishedActions}
         </div>`;
       }
-      if(dept === '__az' && state.shopView === 'ordine'){
+      if(dept === '__az' && shopIsOrder()){
         return storeWrap(`<div class="shop-day-group shop-az shop-order-list">${items.map(it => `<div class="shop-order-row" data-order-row="${escapeAttr(shopOrderKey(it))}"><span class="aisle-handle" data-order-handle aria-label="Trascina per spostare" role="button">⠿</span><div class="shop-order-item">${itemRow(it.keys, it.ingrediente, it.qta, it.note, it.contexts.join(' + '), undefined, it.per)}</div></div>`).join('')}</div>`);
       }
       if(dept === '__az') return storeWrap(`<div class="shop-day-group shop-az">${rowsHtml}</div>`);
@@ -8886,13 +8888,14 @@ function renderSpesa(){
 /*           <button class="btn is-ghost reset-btn" data-close-add-ing-modal>Annulla</button>
  */
   return `
+    ${state.shopView === 'veloce' ? '<div id="fast-scan-slot" class="fast-scan-slot"></div>' : ''}
     ${missingBanner}
     ${listSearchHtml('shop-search', state.shopSearch, 'Cerca nella lista…')}
     <div class="shop-head">
-      ${(total && (['reparto','categoria','giorno'].includes(state.shopView) || (stores.length && state.shopView === 'ordine'))) ? `<button type="button" class="btn is-text shop-toggle-all" id="shop-toggle-all-sections">${(Object.entries(state.shopSectionCollapsed).some(([id,val]) => val && id.startsWith(state.shopView === 'ordine' ? 'negozio_' : (state.shopView === 'reparto' || state.shopView === 'categoria' ? 'reparto_' : 'giorno_')))) ? 'Apri tutti' : 'Chiudi tutti'}</button>` : '<span></span>'}
+      ${(total && (['reparto','categoria','giorno'].includes(state.shopView) || (stores.length && shopIsOrder()))) ? `<button type="button" class="btn is-text shop-toggle-all" id="shop-toggle-all-sections">${(Object.entries(state.shopSectionCollapsed).some(([id,val]) => val && id.startsWith(shopIsOrder() ? 'negozio_' : (state.shopView === 'reparto' || state.shopView === 'categoria' ? 'reparto_' : 'giorno_')))) ? 'Apri tutti' : 'Chiudi tutti'}</button>` : '<span></span>'}
       <label class="shop-group-by"><span>Ordina per</span>
         <select data-shop-group aria-label="Ordina per">
-          ${[['reparto','Corsie'],['categoria','Categoria'],['ordine','Spesa'],['giorno','Pasto'],['az','Dalla A alla Z']].map(([v,l]) => `<option value="${v}" ${state.shopView === v ? 'selected' : ''}>${l}</option>`).join('')}
+          ${[['reparto','Corsie'],['categoria','Categoria'],['ordine','Spesa'],['veloce','Spesa veloce'],['giorno','Pasto'],['az','Dalla A alla Z']].map(([v,l]) => `<option value="${v}" ${state.shopView === v ? 'selected' : ''}>${l}</option>`).join('')}
         </select>
       </label>
     </div>
@@ -8906,7 +8909,7 @@ function renderSpesa(){
   ${renderNoteImageViewer()}
   <input type="file" accept="image/*" hidden id="note-photo-file">
     <div class="buttons-fixed is-left"><button class="btn is-fixed" id="spesa-mic" type="button" data-dict-open aria-label="Detta la lista">${uiIcon('mic')}</button></div>
-    <div class="buttons-fixed is-center"><button class="btn is-fixed" id="spesa-scan" type="button" data-shop-scan-open aria-label="Scansiona il codice a barre">${uiIcon('barcode')}</button></div>
+    ${(state.shopView === 'veloce' && !fastScanFailed) ? '' : `<div class="buttons-fixed is-center"><button class="btn is-fixed" id="spesa-scan" type="button" data-shop-scan-open aria-label="Scansiona il codice a barre">${uiIcon('barcode')}</button></div>`}
     <div class="buttons-fixed">
       ${`<button class="btn is-fixed" id="spesa-fab" type="button" aria-label="Aggiungi ingrediente"><svg xmlns="http://www.w3.org/2000/svg" xmlns:xlink="http://www.w3.org/1999/xlink" aria-hidden="true" role="img" class="iconify iconify--ph" width="1em" height="1em" preserveAspectRatio="xMidYMid meet" viewBox="0 0 256 256"><path fill="currentColor" d="M228 128a12 12 0 0 1-12 12h-76v76a12 12 0 0 1-24 0v-76H40a12 12 0 0 1 0-24h76V40a12 12 0 0 1 24 0v76h76a12 12 0 0 1 12 12"></path></svg></button>`}
     </div>
@@ -9557,17 +9560,20 @@ function shopScanMatches(productName, rows){
   return scored.sort((a, b) => (b.score - a.score) || (Number(a.r.checked) - Number(b.r.checked)) || (a.r.name.length - b.r.name.length)).map(x => x.r);
 }
 function handleShopScan(code, product){
+  state.shopScan = buildShopScan(code, product);
+  render();
+}
+function buildShopScan(code, product){
   const prod = product && !product.failed ? product : null;
   const rows = shopScanRows();
   const matches = prod ? shopScanMatches(prod.nome, rows) : [];
   const pack = prod && prod.qty > 0 && UNIT_ORDER.includes(prod.unit || '') ? { qty: prod.qty, unit: prod.unit || '' } : null;
   const first = matches[0] || null;
-  state.shopScan = {
+  return {
     code, name: prod ? prod.nome : '', failed: !!(product && product.failed), pack,
     rows, matches: matches.map(m => m.rowKey), pick: first ? first.rowKey : 'new', newName: prod ? prod.nome : '',
     qty: pack ? pack.qty : (first && first.qtyDefault > 0 ? first.qtyDefault : 1), unit: pack ? pack.unit : (first ? first.unit || '' : ''), scad: ''
   };
-  render();
 }
 function shopScanScadOptions(name){
   const est = shopExpiryEstimate(name);
@@ -10319,6 +10325,92 @@ function openBarcodeScanner(opts){
       busy = false;
     }, 250);
   }).catch(()=> msg('Non riesco ad aprire la fotocamera: scrivi il numero.'));
+}
+// --- Spesa veloce ---------------------------------------------------------------
+// Come la vista "Spesa" (niente reparti, righe riordinabili) ma con la
+// fotocamera sempre accesa in alto che legge i codici a barre e, in basso, la
+// lista: il prodotto letto spunta da solo la riga che gli corrisponde (con
+// Annulla); se non c'è in lista o non lo riconosco si apre il foglio di prima.
+// La fotocamera sta in un elemento fuori dal markup di render(), che ogni volta
+// lo rimette nel suo posto (#fast-scan-slot) senza fermare il video.
+var fastScanEl = null, fastScanStream = null, fastScanTimer = null, fastScanBusy = false, fastScanFailed = false, fastScanLast = { code: '', at: 0 }; // var: render() li usa prima che questo punto del file sia eseguito
+function shopIsOrder(){ return state.shopView === 'ordine' || state.shopView === 'veloce'; }
+function fastScanMsg(text, cls){
+  if(!fastScanEl) return;
+  const m = fastScanEl.querySelector('.fast-scan-msg'); if(m) m.textContent = text;
+  fastScanEl.classList.remove('is-found', 'is-miss'); if(cls) fastScanEl.classList.add(cls);
+}
+function stopFastScan(){
+  clearInterval(fastScanTimer); fastScanTimer = null; fastScanBusy = false;
+  if(fastScanStream){ fastScanStream.getTracks().forEach(t => t.stop()); fastScanStream = null; }
+  if(fastScanEl){ fastScanEl.remove(); fastScanEl = null; }
+}
+function stashFastScan(){
+  if(fastScanEl && fastScanEl.parentNode && fastScanEl.parentNode.id === 'fast-scan-slot') document.body.appendChild(fastScanEl);
+}
+function syncFastScan(){
+  const slot = document.getElementById('fast-scan-slot');
+  if(!(state.tab === 'spesa' && state.shopView === 'veloce' && slot)){ if(fastScanEl) stopFastScan(); return; }
+  const tb = document.querySelector('.topbar');
+  slot.style.top = (tb ? tb.offsetHeight : 0) + 'px';
+  if(!fastScanEl){ startFastScan(slot); return; }
+  slot.appendChild(fastScanEl);
+  const v = fastScanEl.querySelector('video');
+  if(v && fastScanStream && v.paused) v.play().catch(()=>{});
+}
+function fastScanSheetOpen(){
+  return !!(state.shopScan || state.scannerOpen || state.moveModal || state.dictation || state.addSheet || document.querySelector('.move-backdrop, .scan-overlay, .filters-modal-backdrop'));
+}
+async function onFastScanCode(raw){
+  const code = String(raw || '').replace(/\D/g, '');
+  if(!code || fastScanBusy) return;
+  const now = Date.now();
+  if(code === fastScanLast.code && now - fastScanLast.at < 4000) return; // lo stesso prodotto davanti alla camera
+  fastScanLast = { code, at: now };
+  fastScanBusy = true;
+  try{ if(navigator.vibrate) navigator.vibrate(60); }catch(e){}
+  fastScanMsg(`✓ Letto ${code}: cerco il prodotto…`, 'is-found');
+  const product = await lookupBarcode(code);
+  fastScanBusy = false;
+  if(!fastScanEl || state.shopView !== 'veloce') return;
+  const sc = buildShopScan(code, product);
+  const row = sc.pick !== 'new' ? sc.rows.find(r => r.rowKey === sc.pick) : null;
+  if(product && !product.failed && row){
+    if(row.checked){ fastScanMsg(`«${row.name}» è già nel carrello`, 'is-found'); return; }
+    if(row.qtyDefault > 0) sc.qty = 0; // la lista ha già la quantità: non la cambio da sola
+    state.shopScan = sc;
+    applyShopScan();
+    fastScanMsg(`✓ ${row.name}`, 'is-found');
+    return;
+  }
+  fastScanMsg(product && product.failed ? 'Non riesco a cercare il prodotto (internet?)' : (product ? 'Non è in lista: scegli tu' : 'Prodotto non riconosciuto'), 'is-miss');
+  state.shopScan = sc;
+  render();
+}
+function startFastScan(slot){
+  fastScanEl = document.createElement('div');
+  fastScanEl.className = 'fast-scan';
+  fastScanEl.innerHTML = '<video playsinline muted></video><div class="fast-scan-frame"></div><p class="fast-scan-msg" role="status">Avvio la fotocamera…</p>';
+  slot.appendChild(fastScanEl);
+  fastScanFailed = false;
+  const fail = t => { fastScanFailed = true; fastScanMsg(t, 'is-miss'); render(); };
+  if(!navigator.mediaDevices || !navigator.mediaDevices.getUserMedia){ fail('La fotocamera non è disponibile.'); return; }
+  navigator.mediaDevices.getUserMedia({ video: { facingMode: { ideal: 'environment' } }, audio: false }).then(stream=>{
+    if(!fastScanEl){ stream.getTracks().forEach(t => t.stop()); return; }
+    fastScanStream = stream;
+    const video = fastScanEl.querySelector('video');
+    video.srcObject = stream; video.play().catch(()=>{});
+    if(!('BarcodeDetector' in window)){ fail('Questo browser non legge i codici a barre.'); return; }
+    const detector = new BarcodeDetector({ formats: BARCODE_FORMATS });
+    fastScanMsg('Inquadra un codice a barre');
+    let reading = false;
+    fastScanTimer = setInterval(async ()=>{
+      if(reading || fastScanBusy || !video.videoWidth || fastScanSheetOpen()) return;
+      reading = true;
+      try{ const found = await detector.detect(video); if(found.length) onFastScanCode(found[0].rawValue); }catch(e){}
+      reading = false;
+    }, 250);
+  }).catch(()=> fail('Non riesco ad aprire la fotocamera.'));
 }
 // --- Scadenza dalla fotocamera -------------------------------------------------
 // Legge il testo della confezione (OCR) e ne ricava la data di scadenza. La lettura

@@ -2909,3 +2909,12 @@ html, body, button, .btn, input, select{ touch-action:manipulation; }
 .move-qty-input{ width:3.5rem; padding:.125rem .25rem; text-align:center; font:inherit; font-size:var(--text-small); color:var(--ink); background:transparent; border:1px solid var(--line); border-radius:.5rem; -moz-appearance:textfield; }
 .move-qty-input::-webkit-outer-spin-button, .move-qty-input::-webkit-inner-spin-button{ -webkit-appearance:none; margin:0; }
 .move-qty-unit{ min-width:1.5rem; font-family:var(--font-family); font-size:var(--text-xsmall); }
+
+/* Spesa veloce: fotocamera fissa in alto (circa 38% dello schermo), lista sotto */
+.fast-scan-slot{ position:sticky; z-index:60; height:38vh; min-height:12rem; max-height:20rem; padding:var(--space-xsmall, .5rem) 0; background:var(--bg); }
+.fast-scan{ position:relative; width:100%; height:100%; overflow:hidden; border-radius:var(--radius-modal); background:#000; }
+.fast-scan video{ width:100%; height:100%; object-fit:cover; display:block; }
+.fast-scan-frame{ position:absolute; inset:18% 12%; border:2px solid rgba(255,255,255,.85); border-radius:.75rem; pointer-events:none; transition:border-color .15s; }
+.fast-scan.is-found .fast-scan-frame{ border-color:#3fb950; }
+.fast-scan.is-miss .fast-scan-frame{ border-color:#f85149; }
+.fast-scan-msg{ position:absolute; left:0; right:0; bottom:0; margin:0; padding:.375rem .75rem; font-size:var(--text-small); color:#fff; background:rgba(0,0,0,.55); text-align:center; }

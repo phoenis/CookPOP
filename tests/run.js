@@ -1217,7 +1217,7 @@ test('dispensa come la spesa: Cibo/Casa restano, Raggruppa per Categoria/Luogo/A
   eq(luogo.some(t => /^Frigo\b/.test(t)) && luogo.some(t => /^Freezer\b/.test(t)), true, 'sezioni per luogo');
   eq(az.titles, 0, 'A-Z senza sezioni');
   eq(az.names.slice().sort((a, b) => a.localeCompare(b, 'it')), az.names, 'A-Z in ordine');
-  eq(pasto, ['Corsie', 'Categoria', 'Spesa', 'Pasto', 'Dalla A alla Z']);
+  eq(pasto, ['Corsie', 'Categoria', 'Spesa', 'Spesa veloce', 'Pasto', 'Dalla A alla Z']);
   eq(page.errors, [], 'errori JS');
 });
 
@@ -5206,7 +5206,8 @@ test('Formato di pasta: dal pasto si cambia formato (foglio), con Annulla; il ge
   const g = await page.evaluate(() => {
     state.genPantryOnly = false; state.pantryItems = {};
     const seen = new Set();
-    for(let n = 0; n < 6; n++){
+    // si rigenera finché compaiono almeno due formati diversi (o 30 tentativi): la scelta è casuale
+    for(let n = 0; n < 30 && new Set([...seen].filter(x => PASTA_FORMAT_VARIANTS[x]).map(x => PASTA_FORMAT_VARIANTS[x].format)).size < 2; n++){
       generateWeek(1); // la prossima settimana: tutti i pasti si generano
       for(let i = 0; i < 7; i++) ['pranzo', 'cena'].forEach(m => { const p = effectiveMeal(1, i, m).principale; if(p) seen.add(p); });
     }
@@ -5308,6 +5309,39 @@ test('spesa: in "Metti in dispensa" si cambia la quantità (− / numero / +) e 
   await page.click('[data-move-confirm]');
   const r = await page.evaluate(() => ({ z: state.pantryItems['zucchine'].qty, p: state.pantryItems['petto di pollo'].qty, open: !!document.querySelector('.move-sheet') }));
   eq(r, { z: 3, p: 450, open: false });
+  eq(page.errors, [], 'errori JS');
+});
+
+test('Spesa veloce: fotocamera fissa in alto e lista sotto; il codice letto spunta la riga, senza reparti', async ({ page }) => {
+  await page.evaluate(() => {
+    state.whatsNewSeenBy = Object.assign({}, state.whatsNewSeenBy, {[whatsNewViewerKey()]: WHATS_NEW.version});
+    // fotocamera e lettore finti (il browser dei test non ha né l'una né l'altro)
+    const canvas = document.createElement('canvas'); canvas.width = 320; canvas.height = 240; canvas.getContext('2d').fillRect(0, 0, 320, 240);
+    window.__stream = canvas.captureStream();
+    navigator.mediaDevices.getUserMedia = async () => window.__stream;
+    window.__codes = [];
+    window.BarcodeDetector = class { constructor(){} async detect(){ return window.__codes.splice(0, 1).map(c => ({ rawValue: c })); } };
+    state.barcodes = { '8000000000017': { nome: 'Latte intero', unit: 'l', qty: 1 } };
+    state.shopExtras = { e1: { ingrediente: 'Latte', qta: '2 l' }, e2: { ingrediente: 'Zucchine', qta: '4' } };
+    state.shopChecked = {}; state.shopSearch = ''; state.tab = 'spesa'; state.shopView = 'veloce'; render();
+  });
+  assert(await page.locator('#fast-scan-slot .fast-scan video').count() === 1, 'fotocamera nello spazio in alto');
+  eq(await page.locator('#spesa-scan').count(), 0, 'il bottone di scansione non serve più');
+  // niente divisione per reparto: nessun titolo di corsia/categoria
+  eq(await page.evaluate(() => !!document.querySelector('.shop-list [data-toggle-shop-section^="reparto_"]')), false, 'senza reparti');
+  // il video resta lo stesso elemento dopo un altro render
+  await page.evaluate(() => { window.__v = document.querySelector('#fast-scan-slot video'); render(); });
+  eq(await page.evaluate(() => window.__v === document.querySelector('#fast-scan-slot video')), true, 'la fotocamera non si riavvia a ogni render');
+  // codice letto -> la riga "Latte" si spunta
+  await page.evaluate(() => { window.__codes.push('8000000000017'); });
+  await page.waitForFunction(() => Object.values(state.shopChecked).some(Boolean), null, { timeout: 8000 });
+  const r = await page.evaluate(() => ({ checked: Object.keys(state.shopChecked).filter(k => state.shopChecked[k]), extra: state.shopExtras.e1 && Object.keys(state.shopChecked).includes('e1') }));
+  assert(r.checked.length === 1 && r.extra, 'Latte spuntato: ' + JSON.stringify(r));
+  assert(/spuntato/.test(await page.locator('.undo-toast-message').textContent()), 'toast con Annulla');
+  // cambiando vista la fotocamera si spegne
+  await page.evaluate(() => { state.shopView = 'ordine'; render(); });
+  eq(await page.locator('#fast-scan-slot').count(), 0);
+  eq(await page.evaluate(() => window.__stream.getTracks().every(t => t.readyState === 'ended')), true, 'fotocamera spenta');
   eq(page.errors, [], 'errori JS');
 });
 
