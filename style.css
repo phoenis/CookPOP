@@ -2918,3 +2918,10 @@ html, body, button, .btn, input, select{ touch-action:manipulation; }
 .fast-scan.is-found .fast-scan-frame{ border-color:#3fb950; }
 .fast-scan.is-miss .fast-scan-frame{ border-color:#f85149; }
 .fast-scan-msg{ position:absolute; left:0; right:0; bottom:0; margin:0; padding:.375rem .75rem; font-size:var(--text-small); color:#fff; background:rgba(0,0,0,.55); text-align:center; }
+
+/* Selettori a pillola del foglio "Aggiungi" (alla Spesa / in casa, Ce l'hai?): al buio la voce
+   scelta non si distingueva dallo sfondo; ora è piena, come gli altri selettori dell'app. */
+@media (prefers-color-scheme: dark){
+  :root:not([data-theme="light"]) .add-seg button.active, :root:not([data-theme="light"]) .sheet-seg button.active{ background:var(--ink); color:var(--bg); box-shadow:none; }
+}
+:root[data-theme="dark"] .add-seg button.active, :root[data-theme="dark"] .sheet-seg button.active{ background:var(--ink); color:var(--bg); box-shadow:none; }
