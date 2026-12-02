@@ -5345,6 +5345,22 @@ test('Spesa veloce: fotocamera fissa in alto e lista sotto; il codice letto spun
   eq(page.errors, [], 'errori JS');
 });
 
+test('Aggiungi: al buio la voce scelta di "alla Spesa / in casa" si distingue dallo sfondo', async ({ page }) => {
+  const r = await page.evaluate(() => {
+    document.documentElement.dataset.theme = 'dark';
+    state.whatsNewSeenBy = Object.assign({}, state.whatsNewSeenBy, {[whatsNewViewerKey()]: WHATS_NEW.version});
+    state.tab = 'spesa'; render(); openAddSheet('casa');
+    const seg = document.querySelector('.add-seg'), on = seg.querySelector('button.active'), off = seg.querySelector('button:not(.active)');
+    const bg = el => getComputedStyle(el).backgroundColor;
+    const lum = c => { const m = c.match(/\d+(\.\d+)?/g).map(Number); return 0.2126 * m[0] + 0.7152 * m[1] + 0.0722 * m[2]; };
+    const out = { label: on.textContent.trim(), contrast: Math.abs(lum(bg(on)) - lum(bg(seg))) };
+    delete document.documentElement.dataset.theme;
+    return out;
+  });
+  eq(r.label, 'in casa');
+  assert(r.contrast > 100, 'contrasto della voce scelta con lo sfondo: ' + r.contrast);
+});
+
 (async () => {
   const filter = process.argv[2] || '';
   const server = await startServer();
