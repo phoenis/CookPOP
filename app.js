@@ -1280,7 +1280,8 @@ function renderDishAccordion(dsh, ratio, ctx, isOpen, fixed, asPanel){
   const paneKey = mk + '|' + name;
   const pane = state.dishPane[paneKey] || 'ing';
   const ingHtml = renderIngredientsSection(ing, qtyRatio(name, ratio), Object.assign({ noButton: true, titleHtml: '' }, ctx));
-  const personeHtml = recipePersoneHtml(personeRowHtml(ctx.persone, ctx.canPortions ? mk : ''));
+  // Quantità fisse: le dosi non cambiano con le persone, quindi niente da scegliere.
+  const personeHtml = fixedQtyRecipe(name) ? '' : recipePersoneHtml(personeRowHtml(ctx.persone, ctx.canPortions ? mk : ''));
   const tagsHtml = recipeTagsHtml(name);
   const stepsHtml = det && det.procedimento && det.procedimento.length
     ? `<div class="detail-section"><ol class="steps-list">${det.procedimento.map(s=>`<li>${escapeHtml(s)}</li>`).join('')}</ol></div>`
@@ -1320,7 +1321,7 @@ function renderDishAccordion(dsh, ratio, ctx, isOpen, fixed, asPanel){
     <div class="dish-acc-body">
       ${rec ? recipePhotoHtml(name) : ''}
       ${recipeDetailBodyHtml(name, { paneKey: paneKey, ing, ratio, ctx, persone: ctx.persone,
-        personeHtml: rdPersoneHtml(ctx.persone, ctx.canPortions ? mk : '', ''),
+        personeHtml: fixedQtyRecipe(name) ? '' : rdPersoneHtml(ctx.persone, ctx.canPortions ? mk : '', ''),
         mancantiHtml: dishCookFactor(mk, name) ? mancantiButtonHtml(missingIngredients(ing, ratio, ctx)) : '', extraTop: freezerInfo, linkHtml: linkHtml ? `<div class="button-wrapper">${linkHtml}</div>` : '' })}
     </div>
   </div>`;
@@ -8933,7 +8934,7 @@ function renderRecipeDetailScreen(name){
   const rRatio = basePers && !fixedQtyRecipe(name) ? nPers / basePers : 1;
   const recPane = state.dishPane['r|' + name] || 'ing';
   const ingHtml = renderIngredientsSection(ing, rRatio, { noButton: true, titleHtml: '' }, nPers);
-  const personeHtml = recipePersoneHtml(personeRowHtml(nPers, '', name));
+  const personeHtml = fixedQtyRecipe(name) ? '' : recipePersoneHtml(personeRowHtml(nPers, '', name));
   const stepsHtml = det && det.procedimento && det.procedimento.length
     ? `<div class="detail-section"><ol class="steps-list">${det.procedimento.map(s=>`<li>${escapeHtml(s)}</li>`).join('')}</ol></div>`
     : '';
@@ -8964,7 +8965,7 @@ function renderRecipeDetailScreen(name){
     <div class="meal-detail-body${cookFab ? ' has-cook-fab' : ''}">
       ${recipeAllergens(r).length ? `<div class="allergen-banner" role="alert">⚠ Contiene ${escapeHtml(recipeAllergens(r).join(', '))}</div>` : ''}
       ${recipePhotoHtml(name)}
-      ${recipeDetailBodyHtml(name, { paneKey: 'r|' + name, ing, ratio: rRatio, ctx: {}, persone: nPers, personeHtml: rdPersoneHtml(nPers, '', name),
+      ${recipeDetailBodyHtml(name, { paneKey: 'r|' + name, ing, ratio: rRatio, ctx: {}, persone: nPers, personeHtml: fixedQtyRecipe(name) ? '' : rdPersoneHtml(nPers, '', name),
         mancantiHtml: mancantiTop, linkHtml: linkHtml ? `<div class="button-wrapper">${linkHtml}</div>` : '' })}
       ${menuHtml}
       ${cookFab}
