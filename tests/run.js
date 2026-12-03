@@ -5372,9 +5372,9 @@ test('Dettaglio del pasto: con "Quantità fisse" le dosi non cambiano con le per
     state.dayPortions['1_1_cena'] = 3;
     state.expandedDay = '1_1_cena'; render();
     const rows = [...document.querySelectorAll('.meal-detail-body .ing-list li')].map(li => li.textContent.replace(/\s+/g, ' ').trim());
-    return { persone: document.querySelector('.meal-detail-body').innerText.includes('3 persone'), mele: rows.find(x => /^Mele/.test(x)), uova: rows.find(x => /^Uova/.test(x)) };
+    return { persone: state.dayPortions['1_1_cena'] === 3, mele: rows.find(x => /^Mele/.test(x)), uova: rows.find(x => /^Uova/.test(x)) };
   });
-  assert(r.persone, 'persone: 3');
+  assert(r.persone, 'il pasto è per 3 persone (anche se la ricetta non lo mostra)');
   assert(/^Mele\s*1\b/.test(r.mele) && /^Uova\s*3\b/.test(r.uova), 'dosi invariate con 3 persone: ' + JSON.stringify(r));
   // senza il flag le dosi seguono le persone
   const r2 = await page.evaluate(() => { state.recipeEdits['Ciambella allo yogurt'].quantitaFisse = false; render(); const li = [...document.querySelectorAll('.meal-detail-body .ing-list li')].find(x => /^Mele/.test(x.textContent.trim())); return li.textContent.replace(/\s+/g, ' ').trim(); });
@@ -5389,6 +5389,30 @@ test('Dettaglio del pasto: con "Quantità fisse" le dosi non cambiano con le per
   });
   assert(s.scrollable, 'la pagina scorre');
   eq(s.tabsTop, s.headerBottom, 'le tab restano sotto l\'intestazione');
+  eq(page.errors, [], 'errori JS');
+});
+
+test('Quantità fisse: nella ricetta (nel pasto e da Ricette) non si può cambiare il numero di persone', async ({ page }) => {
+  const r = await page.evaluate(() => {
+    state.whatsNewSeenBy = Object.assign({}, state.whatsNewSeenBy, {[whatsNewViewerKey()]: WHATS_NEW.version});
+    generateWeek(1); state.tab = 'menu';
+    const name = 'Ciambella allo yogurt';
+    writeMealPrincipale(weekOverridesRef(1), 1, 'cena', name);
+    const probe = () => ({ stepper: !!document.querySelector('.meal-detail-body [data-portions-dec]'), row: !!document.querySelector('.meal-detail-body .rd-persone') });
+    state.recipeEdits[name] = Object.assign({}, state.recipeEdits[name], { quantitaFisse: false });
+    state.expandedDay = '1_1_cena'; render(); const normale = probe();
+    state.recipeEdits[name].quantitaFisse = true; render(); const fisse = probe();
+    // da Ricette
+    state.expandedDay = null; state.tab = 'prep'; state.expandedRecipe = name; render();
+    const ricette = { stepper: !!document.querySelector('[data-recipe-portions-dec]'), row: !!document.querySelector('.rd-persone') };
+    state.recipeEdits[name].quantitaFisse = false; render();
+    const ricetteNormale = { stepper: !!document.querySelector('[data-recipe-portions-dec]') };
+    return { normale, fisse, ricette, ricetteNormale };
+  });
+  eq(r.normale, { stepper: true, row: true }, 'senza il flag si scelgono le persone');
+  eq(r.fisse, { stepper: false, row: false }, 'con il flag niente persone nel pasto');
+  eq(r.ricette, { stepper: false, row: false }, 'con il flag niente persone in Ricette');
+  eq(r.ricetteNormale, { stepper: true }, 'senza il flag le persone tornano in Ricette');
   eq(page.errors, [], 'errori JS');
 });
 
