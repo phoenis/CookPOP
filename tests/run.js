@@ -5416,6 +5416,22 @@ test('Quantità fisse: nella ricetta (nel pasto e da Ricette) non si può cambia
   eq(page.errors, [], 'errori JS');
 });
 
+test('Dettaglio del pasto: tra la riga del tipo di piatto e la foto c\'è spazio', async ({ page }) => {
+  const r = await page.evaluate(() => {
+    state.whatsNewSeenBy = Object.assign({}, state.whatsNewSeenBy, {[whatsNewViewerKey()]: WHATS_NEW.version});
+    generateWeek(1); state.tab = 'menu';
+    const name = 'Ciambella allo yogurt';
+    const c = document.createElement('canvas'); c.width = 80; c.height = 48; c.getContext('2d').fillRect(0, 0, 80, 48);
+    if(!window.cookpopSync) window.cookpopSync = { load: async () => null };
+    recipePhotoCache[name] = { status: 'ok', src: c.toDataURL('image/jpeg') };
+    writeMealPrincipale(weekOverridesRef(1), 1, 'cena', name);
+    state.expandedDay = '1_1_cena'; render();
+    const row = document.querySelector('.meal-detail-body .dish-tabs-row'), photo = document.querySelector('.meal-detail-body .recipe-photo');
+    return photo ? Math.round(photo.getBoundingClientRect().top - row.getBoundingClientRect().bottom) : null;
+  });
+  assert(r !== null && r >= 8, 'spazio tra la riga in alto e la foto: ' + r);
+});
+
 (async () => {
   const filter = process.argv[2] || '';
   const server = await startServer();

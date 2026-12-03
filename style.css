@@ -2929,3 +2929,6 @@ html, body, button, .btn, input, select{ touch-action:manipulation; }
 /* Dettaglio del pasto: il piatto attivo (.is-panel) non deve tagliare il contenuto con overflow:hidden,
    altrimenti le tab Ingredienti | Passaggi (sticky) non restano sotto l'intestazione e le passano sopra. */
 .dish-acc.is-panel{ overflow:visible; }
+
+/* Dettaglio del pasto: la foto non deve toccare la riga col tipo di piatto (Dolce, +) sopra */
+.dish-acc.is-panel .dish-acc-body > .recipe-photo{ margin-top:var(--space-medium); }
