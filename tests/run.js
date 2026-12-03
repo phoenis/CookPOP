@@ -5361,6 +5361,37 @@ test('Aggiungi: al buio la voce scelta di "alla Spesa / in casa" si distingue da
   assert(r.contrast > 100, 'contrasto della voce scelta con lo sfondo: ' + r.contrast);
 });
 
+test('Dettaglio del pasto: con "Quantità fisse" le dosi non cambiano con le persone, e le tab restano sotto l\'intestazione', async ({ page }) => {
+  await page.setViewportSize({ width: 360, height: 520 });
+  const r = await page.evaluate(() => {
+    state.whatsNewSeenBy = Object.assign({}, state.whatsNewSeenBy, {[whatsNewViewerKey()]: WHATS_NEW.version});
+    generateWeek(1); state.tab = 'menu';
+    const name = 'Ciambella allo yogurt';
+    state.recipeEdits[name] = Object.assign({}, state.recipeEdits[name], { quantitaFisse: true });
+    writeMealPrincipale(weekOverridesRef(1), 1, 'cena', name);
+    state.dayPortions['1_1_cena'] = 3;
+    state.expandedDay = '1_1_cena'; render();
+    const rows = [...document.querySelectorAll('.meal-detail-body .ing-list li')].map(li => li.textContent.replace(/\s+/g, ' ').trim());
+    return { persone: document.querySelector('.meal-detail-body').innerText.includes('3 persone'), mele: rows.find(x => /^Mele/.test(x)), uova: rows.find(x => /^Uova/.test(x)) };
+  });
+  assert(r.persone, 'persone: 3');
+  assert(/^Mele\s*1\b/.test(r.mele) && /^Uova\s*3\b/.test(r.uova), 'dosi invariate con 3 persone: ' + JSON.stringify(r));
+  // senza il flag le dosi seguono le persone
+  const r2 = await page.evaluate(() => { state.recipeEdits['Ciambella allo yogurt'].quantitaFisse = false; render(); const li = [...document.querySelectorAll('.meal-detail-body .ing-list li')].find(x => /^Mele/.test(x.textContent.trim())); return li.textContent.replace(/\s+/g, ' ').trim(); });
+  assert(/^Mele\s*3\b/.test(r2), 'senza il flag scalano: ' + r2);
+  // tab sticky: scorrendo restano attaccate sotto l'intestazione (non scorrono via sopra)
+  await page.evaluate(() => { const sp = document.querySelector('.sheet-page'); sp.scrollTop = sp.scrollHeight; });
+  await page.waitForTimeout(150); // il gestore dello scroll aggiorna la posizione delle tab
+  const s = await page.evaluate(() => {
+    const sp = document.querySelector('.sheet-page');
+    const h = sp.querySelector('.settings-header').getBoundingClientRect(), t = sp.querySelector('.rd-tabs').getBoundingClientRect();
+    return { scrollable: sp.scrollHeight > sp.clientHeight, headerBottom: Math.round(h.bottom), tabsTop: Math.round(t.top) };
+  });
+  assert(s.scrollable, 'la pagina scorre');
+  eq(s.tabsTop, s.headerBottom, 'le tab restano sotto l\'intestazione');
+  eq(page.errors, [], 'errori JS');
+});
+
 (async () => {
   const filter = process.argv[2] || '';
   const server = await startServer();
