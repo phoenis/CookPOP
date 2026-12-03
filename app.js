@@ -1313,6 +1313,8 @@ function renderDishAccordion(dsh, ratio, ctx, isOpen, fixed, asPanel){
     </button>`;
   if(asPanel){
     // Nel pasto il piatto attivo è la pagina di dettaglio ricetta, la stessa di Ricette.
+    // Con "Quantità fisse" le dosi non cambiano con le persone (come nella lista ingredienti sopra).
+    ratio = qtyRatio(name, ratio);
     return `
   <div class="dish-acc is-panel open">
     <div class="dish-acc-body">

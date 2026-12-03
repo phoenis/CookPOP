@@ -2925,3 +2925,7 @@ html, body, button, .btn, input, select{ touch-action:manipulation; }
   :root:not([data-theme="light"]) .add-seg button.active, :root:not([data-theme="light"]) .sheet-seg button.active{ background:var(--ink); color:var(--bg); box-shadow:none; }
 }
 :root[data-theme="dark"] .add-seg button.active, :root[data-theme="dark"] .sheet-seg button.active{ background:var(--ink); color:var(--bg); box-shadow:none; }
+
+/* Dettaglio del pasto: il piatto attivo (.is-panel) non deve tagliare il contenuto con overflow:hidden,
+   altrimenti le tab Ingredienti | Passaggi (sticky) non restano sotto l'intestazione e le passano sopra. */
+.dish-acc.is-panel{ overflow:visible; }
