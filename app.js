@@ -7409,7 +7409,8 @@ function renderDishPickerScreen(){
     results.forEach(r => { suggestMotivo[r.nome] = (dp.suggestMotivi || {})[r.nome] || ''; });
   } else if(dp.tipo === 'freezer') results = results.filter(r => frozenNames.has(r.nome));
   else if(dp.tipo !== 'all') results = results.filter(r => r.tipologia === dp.tipo);
-  if(search) results = results.filter(r => r.nome.toLowerCase().includes(search.toLowerCase()));
+  const searchVia = {};
+  if(search) results = results.filter(r => { const m = recipeSearchMatch(r, search); if(m.ok && m.via) searchVia[r.nome] = m.via; return m.ok; });
   if(dp.require){ const ok = recipeRipieni(dp.require); results = results.filter(r => ok.includes(r.nome)); }
   // "Con quello che ho": prima chi ha tutto in casa, poi a cui manca poco
   // (almeno metà degli ingredienti), dal meno al più mancante.
@@ -7424,7 +7425,7 @@ function renderDishPickerScreen(){
   const resultsHtml = results.slice(0, 60).map(r=>`
     <div class="swap-result" data-dish-pick="${escapeAttr(r.nome)}" data-dish-key="${mk}">
       <span class="swap-result-icon">${catIcon(r.categoriaNew)}</span>
-      <span class="swap-result-name">${escapeHtml(r.nome)}${allergenBadgeHtml(r)}</span>
+      <span class="swap-result-name">${escapeHtml(r.nome)}${allergenBadgeHtml(r)}${searchVia[r.nome] ? `<small class="swap-result-missing">con ${escapeHtml(searchVia[r.nome].toLowerCase())}</small>` : ''}</span>
       <span class="swap-result-time">${dp.tipo === 'suggeriti' && suggestMotivo[r.nome] ? escapeHtml(suggestMotivo[r.nome]) : dp.tipo === 'freezer' ? `❄️ ${freezerPortionsOf(r.nome)} porz.` : escapeHtml(String(TEMPO_LABEL[r.tempoBucket] || '').replace(/^\S+\s/, ''))}${pantryNote(pantryMatches[r.nome])}</span>
     </div>`).join('');
   // Nessuna ricetta con esattamente questo nome: si può aggiungere comunque come piatto senza ricetta.
@@ -8972,7 +8973,20 @@ function renderRecipeDetailScreen(name){
     </div>` });
 }
 
+// Cerca una ricetta per nome o per ingrediente: "tacchino" trova anche "Pollo/tacchino…"
+// e ogni ricetta che usa la fesa di tacchino. `via` è l'ingrediente trovato (vuoto se
+// la ricetta si chiama così), per dirlo accanto al risultato.
+function recipeSearchMatch(r, query){
+  const q = ingMatchKey(query);
+  if(!q) return { ok: true, via: '' };
+  const stem = ingMatchStem(q);
+  const has = k => k.includes(q) || (stem.length >= 3 && k.includes(stem));
+  if(has(ingMatchKey(r.nome))) return { ok: true, via: '' };
+  const hit = getIngredientsFor(r.nome).find(it => has(ingMatchKey(`${it.ingrediente || ''} ${it.spec || ''}`)));
+  return hit ? { ok: true, via: hit.ingrediente } : { ok: false, via: '' };
+}
 function renderPrep(){
+  const searchVia = {};
   let list = allRecipeMetas().filter(r=>{
     if(state.filters.cat.length && !state.filters.cat.includes(r.categoriaNew)) return false;
     if(state.filters.tipo.length && !state.filters.tipo.includes(r.tipologia)) return false;
@@ -8983,7 +8997,7 @@ function renderPrep(){
     if(state.filters.freezer && r.freezerNew !== state.filters.freezer) return false;
     if(state.filters.grad && r.gradimento !== state.filters.grad) return false;
     if(state.filters.attrezz && !r.attrezzatura.includes(state.filters.attrezz)) return false;
-    if(state.filters.search && !r.nome.toLowerCase().includes(state.filters.search.toLowerCase())) return false;
+    if(state.filters.search){ const m = recipeSearchMatch(r, state.filters.search); if(!m.ok) return false; if(m.via) searchVia[r.nome] = m.via; }
     return true;
   });
   // In ordine alfabetico per nome (prima seguivano l'ordine del catalogo,
@@ -9026,6 +9040,7 @@ function renderPrep(){
         <div>
           <div class="recipe-title">${escapeHtml(r.nome)}${det ? ' <span class="full-badge" title="Ricetta completa con procedimento"></span>' : ''}</div>
           <span class="day-time">${escapeHtml(recipeListTime(r))}</span>
+          ${searchVia[r.nome] ? `<span class="recipe-via">con ${escapeHtml(searchVia[r.nome].toLowerCase())}</span>` : ''}
           ${pantryMatchHtml(matches[r.nome])}
         </div>
         <div class="day-row-side">

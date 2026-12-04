@@ -5432,6 +5432,30 @@ test('Dettaglio del pasto: tra la riga del tipo di piatto e la foto c\'è spazio
   assert(r !== null && r >= 8, 'spazio tra la riga in alto e la foto: ' + r);
 });
 
+test('Ricerca per ingrediente: in Ricette e nella scelta del piatto "guanciale" trova la Carbonara, con "con guanciale"', async ({ page }) => {
+  const r = await page.evaluate(() => {
+    state.whatsNewSeenBy = Object.assign({}, state.whatsNewSeenBy, {[whatsNewViewerKey()]: WHATS_NEW.version});
+    const unit = {
+      byName: recipeSearchMatch(getRecipeMeta('Carbonara'), 'carbonara'),
+      byIng: recipeSearchMatch(getRecipeMeta('Carbonara'), 'guanciale'),
+      plural: recipeSearchMatch(getRecipeMeta('Carbonara'), 'uovo').ok,
+      none: recipeSearchMatch(getRecipeMeta('Carbonara'), 'ananas').ok
+    };
+    state.tab = 'prep'; state.prepView = 'ricette'; state.filters.search = 'guanciale'; render();
+    const card = [...document.querySelectorAll('.recipe-card')].find(c => /Carbonara/.test(c.textContent));
+    return { unit, card: !!card, via: card ? (card.querySelector('.recipe-via') || {}).textContent : null, all: [...document.querySelectorAll('.recipe-card')].every(c => c.querySelector('.recipe-via') || /guanciale/i.test(c.querySelector('.recipe-title').textContent)) };
+  });
+  eq(r.unit.byName, { ok: true, via: '' });
+  eq(r.unit.byIng.ok, true); assert(/guanciale/i.test(r.unit.byIng.via), 'via: ' + r.unit.byIng.via);
+  eq([r.unit.plural, r.unit.none], [true, false]);
+  assert(r.card && /con guanciale/i.test(r.via), 'Ricette: Carbonara con guanciale: ' + JSON.stringify(r));
+  assert(r.all, 'ogni risultato dice perché c\'è');
+  // scelta del piatto
+  const p = await page.evaluate(() => { state.filters.search = ''; state.tab = 'menu'; state.dishPicker = { key: '1_1_cena', replace: null, tipo: 'all', search: 'guanciale' }; render(); const row = [...document.querySelectorAll('.swap-result')].find(x => /Carbonara/.test(x.textContent)); return row ? row.textContent.replace(/\s+/g, ' ').trim() : null; });
+  assert(p && /con guanciale/i.test(p), 'scelta del piatto: ' + p);
+  eq(page.errors, [], 'errori JS');
+});
+
 (async () => {
   const filter = process.argv[2] || '';
   const server = await startServer();

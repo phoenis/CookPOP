@@ -2932,3 +2932,6 @@ html, body, button, .btn, input, select{ touch-action:manipulation; }
 
 /* Dettaglio del pasto: la foto non deve toccare la riga col tipo di piatto (Dolce, +) sopra */
 .dish-acc.is-panel .dish-acc-body > .recipe-photo{ margin-top:var(--space-medium); }
+
+/* Ricerca per ingrediente: "con fesa di tacchino" sotto il titolo della ricetta trovata */
+.recipe-via{ display:block; font-size:var(--text-xsmall); color:var(--ink-light); font-style:italic; }
