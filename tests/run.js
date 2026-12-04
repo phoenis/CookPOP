@@ -5456,6 +5456,12 @@ test('Ricerca per ingrediente: in Ricette e nella scelta del piatto "guanciale" 
   eq(page.errors, [], 'errori JS');
 });
 
+test('Crema pasticcera allo yogurt: dolce del catalogo con ingredienti, passaggi e fonte', async ({ page }) => {
+  const r = await page.evaluate(() => { const n = 'Crema pasticcera allo yogurt', m = getRecipeMeta(n), d = getRecipeDetails(n); return { cat: m && [m.categoriaNew, m.tipologia], ing: d.ingredienti.map(i => i.ingrediente + ':' + i.qta), passi: d.procedimento.length, porz: d.porzioni, link: d.link }; });
+  eq(r.cat, ['dolci', 'dolce']); eq(r.ing, ['Latte:350 g', 'Uova:1', 'Zucchero:2 cucchiai', 'Farina 00:2 cucchiai', 'Yogurt bianco:125 g']); eq(r.passi, 5); eq(r.porz, 'Per 1/2 kg di crema');
+  assert(/latatipasticciona\/crema-pasticcera-allo-yogurt/.test(r.link), 'fonte');
+});
+
 (async () => {
   const filter = process.argv[2] || '';
   const server = await startServer();
