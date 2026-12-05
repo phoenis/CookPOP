@@ -5462,6 +5462,59 @@ test('Crema pasticcera allo yogurt: dolce del catalogo con ingredienti, passaggi
   assert(/latatipasticciona\/crema-pasticcera-allo-yogurt/.test(r.link), 'fonte');
 });
 
+test('Spesa: la quantità può essere in confezioni (1 confezione / 2 confezioni), e in Dispensa finisce come pezzi', async ({ page }) => {
+  await page.evaluate(() => {
+    state.whatsNewSeenBy = Object.assign({}, state.whatsNewSeenBy, {[whatsNewViewerKey()]: WHATS_NEW.version});
+    delete state.pantryItems['yogurt'];
+    state.shopExtras = { e1: { ingrediente: 'Yogurt', qta: '' } };
+    state.shopChecked = {}; state.shopQty = { e1: 2 }; state.shopUnit = { e1: 'confezione' }; state.shopQtyEditingKey = null;
+    state.tab = 'spesa'; state.shopView = 'reparto'; render();
+  });
+  const label = async () => (await page.locator('[data-shop-qty-show="e1"]').textContent()).trim();
+  eq(await label(), '2 confezioni');
+  await page.evaluate(() => { state.shopQty.e1 = 1; render(); });
+  eq(await label(), '1 confezione');
+  // il numero si cambia con il + e il testo segue
+  await page.click('[data-shop-qty-inc="e1"]');
+  eq(await label(), '2 confezioni');
+  // dal fumetto della quantità si sceglie "confezioni" tra le unità
+  await page.evaluate(() => { state.shopUnit.e1 = ''; state.shopQtyEditingKey = 'e1'; render(); });
+  const opts = await page.evaluate(() => [...document.querySelectorAll('select[data-shop-qty-unit] option')].map(o => o.value + ':' + o.textContent));
+  assert(opts.includes('confezione:confezioni'), 'opzione confezioni nelle unità: ' + opts.join(' | '));
+  await page.selectOption('select[data-shop-qty-unit]', 'confezione');
+  eq(await page.evaluate(() => state.shopUnit.e1), 'confezione');
+  // spunta e "Metti in dispensa": in Dispensa una confezione conta come pezzo
+  await page.evaluate(() => { state.shopQtyEditingKey = null; state.shopQty.e1 = 2; state.shopChecked = { e1: true }; render(); });
+  await page.click('#move-checked-to-pantry');
+  await page.click('[data-move-confirm]');
+  const r = await page.evaluate(() => { const p = state.pantryItems['yogurt']; return { qty: p && p.qty, unit: p && p.unit }; });
+  eq(r, { qty: 2, unit: undefined });
+  eq(page.errors, [], 'errori JS');
+});
+
+test('Dispensa: «Aggiungi alla lista» su un ingrediente finito che avevi tolto dalla lista lo fa ricomparire in Spesa', async ({ page }) => {
+  const r = await page.evaluate(() => {
+    state.whatsNewSeenBy = Object.assign({}, state.whatsNewSeenBy, {[whatsNewViewerKey()]: WHATS_NEW.version});
+    state.shopExtras = {}; state.shopChecked = {}; state.pantryItems = {}; state.pantryConfirmedShop = {};
+    upsertPantryItem('Zucchine', 'frigo', 2);
+    // era finito e l'avevi tolto dalla lista: la riga "oos_" resta nascosta
+    state.pantryItems['zucchine'].qty = 0; state.shopDismissed['oos_zucchine'] = true;
+    state.pantryItems['zucchine'].qty = 2; // ricomprato
+    const out = {};
+    confirmPantryFinish('zucchine', true); // finito di nuovo: "Aggiungi alla lista spesa"
+    state.tab = 'spesa'; state.shopView = 'reparto'; render();
+    out.inList = /Zucchine/i.test(document.querySelector('.shop-list').textContent);
+    out.dismissed = state.shopDismissed['oos_zucchine'];
+    // Annulla rimette com'era
+    state.undoToast.undoFn();
+    out.afterUndo = { qty: state.pantryItems['zucchine'].qty, confirmed: state.pantryConfirmedShop['zucchine'] };
+    return out;
+  });
+  eq(r.inList, true, 'la riga compare in lista');
+  eq(r.dismissed, undefined);
+  eq(r.afterUndo, { qty: 2, confirmed: undefined });
+});
+
 (async () => {
   const filter = process.argv[2] || '';
   const server = await startServer();
