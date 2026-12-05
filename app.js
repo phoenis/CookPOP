@@ -568,9 +568,11 @@ function usedQtyForPantry(pantryUnit, qtaText, ratio){
 // non comparabili) non inventa un totale e le accosta con "+".
 // Singolare/plurale delle unità "a pezzi" più comuni nel catalogo, per
 // sommare "2 spicchi" + "1 spicchio" come stessa unità.
-const QTY_UNIT_PLURAL = { spicchio:'spicchi', cucchiaio:'cucchiai', cucchiaino:'cucchiaini', pezzo:'pezzi', foglia:'foglie', fetta:'fette', costa:'coste', rametto:'rametti', bustina:'bustine', filetto:'filetti', cespo:'cespi', gambo:'gambi', rotolo:'rotoli', bicchiere:'bicchieri', mazzo:'mazzi', mazzetto:'mazzetti', tazzina:'tazzine', foglio:'fogli', bacca:'bacche', grande:'grandi', media:'medie', medio:'medi', piccola:'piccole', piccolo:'piccoli' };
+const QTY_UNIT_PLURAL = { confezione:'confezioni', spicchio:'spicchi', cucchiaio:'cucchiai', cucchiaino:'cucchiaini', pezzo:'pezzi', foglia:'foglie', fetta:'fette', costa:'coste', rametto:'rametti', bustina:'bustine', filetto:'filetti', cespo:'cespi', gambo:'gambi', rotolo:'rotoli', bicchiere:'bicchieri', mazzo:'mazzi', mazzetto:'mazzetti', tazzina:'tazzine', foglio:'fogli', bacca:'bacche', grande:'grandi', media:'medie', medio:'medi', piccola:'piccole', piccolo:'piccoli' };
 const QTY_UNIT_SINGULAR = Object.fromEntries(Object.entries(QTY_UNIT_PLURAL).map(([s,p])=>[p,s]));
 function singularUnit(u){ return QTY_UNIT_SINGULAR[u] || u; }
+// "1 confezione" / "2 confezioni": nella riga di Spesa la confezione segue il numero.
+function shopUnitLabel(unit, qty){ return singularUnit(unit) === 'confezione' ? (qty > 1 ? 'confezioni' : 'confezione') : unit; }
 function formatQtyNumber(n){ return Number.isInteger(n) ? String(n) : n.toFixed(1).replace('.', ','); }
 function combineQtyTexts(qtaTexts){
   const all = qtaTexts.filter(Boolean).map(t=>t.trim()).filter(Boolean);
@@ -1455,7 +1457,8 @@ function moveShopRowToPantry(cb, opts){
   // di sale, es.) non deve poterla resettare a un'unità tracciabile.
   const pantryKey = pantryKeyFor(info.name, info.spec);
   const existingUnit = (state.pantryItems[pantryKey] || {}).unit;
-  const unit = existingUnit === 'none' ? 'none' : (info.unit || undefined);
+  // Una confezione in Dispensa conta come pezzo (l'unità resta quella già della voce).
+  const unit = existingUnit === 'none' ? 'none' : (singularUnit(info.unit || '') === 'confezione' ? undefined : (info.unit || undefined));
   const before = state.pantryItems[pantryKey];
   const hadStock = !!(before && typeof before.qty === 'number' && before.qty > 0);
   upsertPantryItem(info.name, (opts && opts.luogo) || 'dispensa', qty, unit, undefined, undefined, info.spec);
@@ -8481,13 +8484,13 @@ function renderSpesa(){
       <span class="qty-stepper" title="Quantità da prendere">
         <button class="qty-btn" type="button" data-shop-qty-dec="${escapeAttr(rowKey)}" data-shop-qty-default="${qtyDefault}" data-shop-qty-step="${step}" aria-label="Diminuisci quantità">−</button>
         ${qty > 0
-          ? `<span class="qty-num" data-shop-qty-show="${escapeAttr(rowKey)}">${qty}${unit ? ' ' + escapeHtml(unit) : ''}</span>`
+          ? `<span class="qty-num" data-shop-qty-show="${escapeAttr(rowKey)}">${qty}${unit ? ' ' + escapeHtml(shopUnitLabel(unit, qty)) : ''}</span>`
           : `<span class="qty-num qty-placeholder" data-shop-qty-show="${escapeAttr(rowKey)}" title="Quantità non indicata">–</span>`}
         ${editingQty ? `<div class="qty-pop-backdrop" data-shop-qty-pop-close></div>
         <div class="qty-pop" role="dialog" aria-label="Quantità">
           <div class="qty-pop-row">
             <input type="number" inputmode="decimal" min="0" step="${step}" class="qty-input" value="${qty > 0 ? qty : ''}" placeholder="–" data-shop-qty-edit="${escapeAttr(rowKey)}" aria-label="Quantità">
-            <select class="qty-pop-unit-sel" data-shop-qty-unit aria-label="Unità">${['', 'g', 'kg', 'ml', 'l'].map(u=>`<option value="${u}"${unit === u ? ' selected' : ''}>${escapeHtml(UNIT_SHORT[u] || u)}</option>`).join('')}</select>
+            <select class="qty-pop-unit-sel" data-shop-qty-unit aria-label="Unità">${['', 'g', 'kg', 'ml', 'l', 'confezione'].map(u=>`<option value="${u}"${(unit === u || (u === 'confezione' && singularUnit(unit) === 'confezione')) ? ' selected' : ''}>${escapeHtml(UNIT_SHORT[u] || u)}</option>`).join('')}</select>
           </div>
           <button type="button" class="btn btn--primary qty-pop-done" data-shop-qty-pop-close data-shop-qty-pop-done>Fatto</button>
         </div>` : ''}
@@ -9859,7 +9862,7 @@ function expiryBadgeHtml(days, iso){
 // di casa): in cima nome, quantità, luogo e scadenza, che si usano di più;
 // categoria e gruppo come righe che si aprono in un elenco; unità, "Unisci
 // con…" ed Elimina sotto "Altro". Il pulsante in fondo resta sempre visibile.
-const UNIT_SHORT = { '':'pezzi', g:'g', kg:'kg', ml:'ml', l:'l', none:"solo c'è / non c'è" };
+const UNIT_SHORT = { '':'pezzi', g:'g', kg:'kg', ml:'ml', l:'l', confezione:'confezioni', none:"solo c'è / non c'è" };
 // Aggiunge alla Dispensa quello che c'è nella bozza (scheda Aggiungi, o foglio
 // Aggiungi unico in modalità "in casa"). Ritorna false se manca il nome.
 function commitPantryDraft(d){
@@ -14093,13 +14096,20 @@ function finishPantryItemWithUndo(key){
   if(!it) return;
   const prevQty = it.qty;
   const wasSelected = !!state.pantrySelected[key];
+  // Se prima l'avevi tolto dalla lista (riga "oos_" nascosta), ora che è di nuovo
+  // finito deve ricomparire tra i Finiti: si toglie il nascondiglio, con Annulla.
+  const prevDismissed = state.shopDismissed['oos_' + key], prevChecked = state.shopChecked['oos_' + key];
   it.qty = 0;
   delete state.pantrySelected[key];
+  delete state.shopDismissed['oos_' + key];
+  delete state.shopChecked['oos_' + key];
   persist(); render();
   showUndoToast(`${it.nome} finito: è in Spesa tra i Finiti`, ()=>{
     const cur = state.pantryItems[key];
     if(cur) cur.qty = prevQty;
     if(wasSelected) state.pantrySelected[key] = true;
+    if(prevDismissed !== undefined) state.shopDismissed['oos_' + key] = prevDismissed;
+    if(prevChecked !== undefined) state.shopChecked['oos_' + key] = prevChecked;
     persist(); render();
   });
 }
@@ -14114,15 +14124,23 @@ function confirmPantryFinish(key, toList){
   const prevQty = it.qty;
   const hadConfirmed = key in state.pantryConfirmedShop, prevConfirmed = state.pantryConfirmedShop[key];
   const wasSelected = !!state.pantrySelected[key];
+  // Come in tutti gli altri punti che rimettono in lista un finito: se la riga era stata
+  // tolta dalla lista prima (nascosta come "oos_"), va rimessa in vista, altrimenti
+  // "Aggiungi alla lista" non faceva comparire niente.
+  const prevDismissed = state.shopDismissed['oos_' + key], prevChecked = state.shopChecked['oos_' + key];
   it.qty = 0;
   delete state.pantrySelected[key];
   if(toList) state.pantryConfirmedShop[key] = true;
+  delete state.shopDismissed['oos_' + key];
+  delete state.shopChecked['oos_' + key];
   persist(); render();
   showUndoToast(toList ? `${it.nome} aggiunto alla lista spesa` : `${it.nome} finito: è in Spesa tra i Finiti`, ()=>{
     const cur = state.pantryItems[key];
     if(cur) cur.qty = prevQty;
     if(hadConfirmed) state.pantryConfirmedShop[key] = prevConfirmed; else delete state.pantryConfirmedShop[key];
     if(wasSelected) state.pantrySelected[key] = true;
+    if(prevDismissed !== undefined) state.shopDismissed['oos_' + key] = prevDismissed;
+    if(prevChecked !== undefined) state.shopChecked['oos_' + key] = prevChecked;
     persist(); render();
   });
 }
