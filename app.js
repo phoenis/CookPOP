@@ -8906,6 +8906,7 @@ function renderSpesa(){
         </select>
       </label>
     </div>
+    ${shopQuery ? searchAddRowHtml('spesa', state.shopSearch, allShopFlat.map(it => it.ingrediente)) : ''}
     <div class="shop-list">${body}</div>
     ${displayDoneShoppable ? `<div class="shop-move-end"><button type="button" class="btn is-solid shop-move-btn" id="move-checked-to-pantry">Metti in dispensa (${displayDoneShoppable})</button></div>` : ''}
     
@@ -11292,6 +11293,7 @@ function renderDispensa(){
         </select>
       </label>
     </div>
+    ${searchTerm ? searchAddRowHtml('casa', state.pantrySearch, items.map(it => it.nome)) : ''}
     <div class="shop-list pantry-list">${body}</div>
     <div class="save-hint"></div>
     ${ingredientManagerModal}
@@ -14013,6 +14015,27 @@ let dragState = null;
 const FOOD_ICON_SVG = '<svg xmlns="http://www.w3.org/2000/svg" aria-hidden="true" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M3 2v7c0 1.1.9 2 2 2h4a2 2 0 0 0 2-2V2"/><path d="M7 2v20"/><path d="M21 15V2a5 5 0 0 0-5 5v6c0 1.1.9 2 2 2h3Zm0 0v7"/></svg>';
 const HOME_ICON_SVG = '<svg xmlns="http://www.w3.org/2000/svg" aria-hidden="true" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M15 21v-8a1 1 0 0 0-1-1h-4a1 1 0 0 0-1 1v8"/><path d="M3 10a2 2 0 0 1 .709-1.528l7-5.999a2 2 0 0 1 2.582 0l7 5.999A2 2 0 0 1 21 10v9a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2z"/></svg>';
 // Campo di ricerca sempre visibile in cima a Spesa e Dispensa.
+// Cercando qualcosa che non c'è (in Spesa o in Dispensa) si offre di aggiungerlo subito, con
+// il testo già scritto: niente chiudere la tastiera e riscriverlo. Non compare se c'è già una
+// voce con esattamente quel nome.
+function searchAddRowHtml(mode, query, names){
+  const q = (query || '').trim();
+  if(!q || (names || []).some(n => String(n || '').trim().toLowerCase() === q.toLowerCase())) return '';
+  return `<button type="button" class="search-add-row" data-search-add="${mode}" data-search-add-name="${escapeAttr(q)}">+ Aggiungi «${escapeHtml(q)}»<small>${mode === 'casa' ? 'in Dispensa' : 'alla lista'}</small></button>`;
+}
+document.addEventListener('click', e=>{
+  const btn = e.target.closest && e.target.closest('[data-search-add]');
+  if(!btn) return;
+  const mode = btn.dataset.searchAdd, name = (btn.dataset.searchAddName || '').trim();
+  if(!name) return;
+  state.shopSearch = ''; state.pantrySearch = '';
+  openAddSheet(mode);
+  const a = state.addSheet, d = a.d;
+  if(existingPantryFor(name)) fillDraftFromPantry(d, name);
+  else { d.nome = name.charAt(0).toUpperCase() + name.slice(1); d.luogo = inventoryGuessLuogo(d.nome, classifyDept(d.nome)); }
+  a.suggestOpen = false;
+  render();
+}, true);
 function listSearchHtml(id, value, placeholder){
   return `<div class="list-search">${SEARCH_ICON_SVG}<input class="input-search" type="search" id="${id}" placeholder="${escapeAttr(placeholder)}" value="${escapeAttr(value || '')}" autocomplete="off">${value ? `<button type="button" class="list-search-clear" data-search-clear="${id}" aria-label="Cancella ricerca">✕</button>` : ''}</div>`;
 }

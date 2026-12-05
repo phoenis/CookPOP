@@ -5515,6 +5515,38 @@ test('Dispensa: «Aggiungi alla lista» su un ingrediente finito che avevi tolto
   eq(r.afterUndo, { qty: 2, confirmed: undefined });
 });
 
+test('Ricerca in Spesa e in Dispensa: se non c\'è, «+ Aggiungi «…»» apre il foglio Aggiungi col nome già scritto', async ({ page }) => {
+  const r = await page.evaluate(() => {
+    state.whatsNewSeenBy = Object.assign({}, state.whatsNewSeenBy, {[whatsNewViewerKey()]: WHATS_NEW.version});
+    state.shopExtras = { e1: { ingrediente: 'Latte', qta: '1 l' } }; state.shopChecked = {}; state.shopQty = {}; state.shopUnit = {};
+    state.pantryItems = {}; upsertPantryItem('Uova', 'frigo', 6);
+    state.tab = 'spesa'; state.shopView = 'reparto';
+    const out = {};
+    state.shopSearch = 'uova'; render();
+    out.spesaRow = (document.querySelector('.search-add-row') || {}).textContent || null;
+    state.shopSearch = 'latte'; render();
+    out.spesaEsatto = !!document.querySelector('.search-add-row');   // c'è già: niente "Aggiungi"
+    state.shopSearch = 'lat'; render();
+    out.spesaParziale = (document.querySelector('.search-add-row') || {}).textContent || null; // trova "Latte" ma non esattamente "lat"
+    state.shopSearch = 'uova'; render();
+    document.querySelector('[data-search-add="spesa"]').click();
+    out.sheetSpesa = state.addSheet && { mode: state.addSheet.mode, nome: state.addSheet.d.nome, search: state.shopSearch };
+    state.addSheet = null;
+    state.tab = 'dispensa'; state.pantryView = 'cibo'; state.pantrySearch = 'quinoa'; render();
+    out.dispensaRow = (document.querySelector('.search-add-row') || {}).textContent || null;
+    document.querySelector('[data-search-add="casa"]').click();
+    out.sheetCasa = state.addSheet && { mode: state.addSheet.mode, nome: state.addSheet.d.nome, search: state.pantrySearch };
+    return out;
+  });
+  assert(/Aggiungi «uova»/.test(r.spesaRow) && /alla lista/.test(r.spesaRow), 'Spesa: riga Aggiungi: ' + r.spesaRow);
+  eq(r.spesaEsatto, false, 'se c\'è esattamente non propone di aggiungere');
+  assert(/Aggiungi «lat»/.test(r.spesaParziale), 'ricerca parziale propone comunque: ' + r.spesaParziale);
+  eq(r.sheetSpesa, { mode: 'spesa', nome: 'Uova', search: '' });
+  assert(/Aggiungi «quinoa»/.test(r.dispensaRow) && /in Dispensa/.test(r.dispensaRow), 'Dispensa: riga Aggiungi: ' + r.dispensaRow);
+  eq(r.sheetCasa, { mode: 'casa', nome: 'Quinoa', search: '' });
+  eq(page.errors, [], 'errori JS');
+});
+
 (async () => {
   const filter = process.argv[2] || '';
   const server = await startServer();
