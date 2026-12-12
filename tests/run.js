@@ -5547,6 +5547,33 @@ test('Ricerca in Spesa e in Dispensa: se non c\'è, «+ Aggiungi «…»» apre 
   eq(page.errors, [], 'errori JS');
 });
 
+test('Aggiungi: scrivendo il nome il campo non viene ricreato (sul telefono si perdevano le lettere), ma suggerimenti e pulsante si aggiornano', async ({ page }) => {
+  await page.evaluate(() => {
+    state.whatsNewSeenBy = Object.assign({}, state.whatsNewSeenBy, {[whatsNewViewerKey()]: WHATS_NEW.version});
+    state.pantryItems = {}; upsertPantryItem('Zucchine', 'frigo', 2);
+    state.tab = 'spesa'; render(); openAddSheet('spesa');
+  });
+  await page.focus('#add-name');
+  await page.evaluate(() => { window.__nameInput = document.getElementById('add-name'); });
+  await page.keyboard.type('zu', { delay: 20 });
+  const mid = await page.evaluate(() => ({ same: window.__nameInput === document.getElementById('add-name'), focused: document.activeElement === window.__nameInput, value: window.__nameInput.value, sugg: [...document.querySelectorAll('.add-suggest .add-suggest-row')].map(x => x.textContent.trim()).join('|'), btn: document.querySelector('[data-add-confirm]').textContent.trim() }));
+  eq([mid.same, mid.focused, mid.value], [true, true, 'zu'], 'dopo 2 lettere');
+  assert(/Zucchine/i.test(mid.sugg), 'suggerimenti: ' + mid.sugg);
+  assert(/Aggiungi zu/i.test(mid.btn), 'pulsante: ' + mid.btn);
+  await page.keyboard.type('cchine', { delay: 20 });
+  const end = await page.evaluate(() => ({ same: window.__nameInput === document.getElementById('add-name'), value: document.getElementById('add-name').value, nome: state.addSheet.d.nome, btn: document.querySelector('[data-add-confirm]').textContent.trim() }));
+  eq([end.same, end.value, end.nome], [true, 'zucchine', 'zucchine']);
+  assert(/Aggiungi zucchine/i.test(end.btn), 'pulsante finale: ' + end.btn);
+  // aprendo i dettagli e continuando a scrivere, anche i dettagli si aggiornano (luogo suggerito)
+  await page.evaluate(() => { state.addSheet.detailsOpen = true; render(); }); // ridisegna tutto: il campo si riprende dopo
+  await page.evaluate(() => { window.__nameInput = document.getElementById('add-name'); });
+  await page.fill('#add-name', 'latte');
+  await page.dispatchEvent('#add-name', 'input');
+  eq(await page.evaluate(() => window.__nameInput === document.getElementById('add-name')), true);
+  assert(await page.locator('.add-details .sheet-luogo').count() > 0, 'dettagli visibili');
+  eq(page.errors, [], 'errori JS');
+});
+
 (async () => {
   const filter = process.argv[2] || '';
   const server = await startServer();
