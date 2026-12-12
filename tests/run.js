@@ -5574,6 +5574,14 @@ test('Aggiungi: scrivendo il nome il campo non viene ricreato (sul telefono si p
   eq(page.errors, [], 'errori JS');
 });
 
+test('Pollo e peperoni al vino bianco: secondo del catalogo con ingredienti, passaggi, stagioni e freezer', async ({ page }) => {
+  const r = await page.evaluate(() => { const n = 'Pollo e peperoni al vino bianco', m = getRecipeMeta(n), d = getRecipeDetails(n); return { cat: m && [m.categoriaNew, m.tipologia, m.tempoBucket, m.freezerNew], stag: m.stagioni, ing: d.ingredienti.map(i => i.ingrediente + ':' + i.qta), passi: d.procedimento.length, porz: d.porzioni, avanzi: d.avanzi, note: /petto si asciuga/.test(d.ricordare) }; });
+  eq(r.cat, ['carne', 'secondo', 'normale', 'congelabile']); eq(r.stag, ['estate', 'autunno']);
+  eq(r.ing, ['Petto di pollo:400 g', 'Peperoni:2', 'Vino bianco:½ bicchiere', 'Farina 00:1 cucchiaio', 'Olio extravergine d’oliva:q.b.', 'Sale:q.b.', 'Pepe:q.b.']);
+  eq([r.passi, r.porz, r.note], [5, '2 porzioni', true]);
+  assert(/pranzo al lavoro/.test(r.avanzi), 'avanzi');
+});
+
 (async () => {
   const filter = process.argv[2] || '';
   const server = await startServer();
