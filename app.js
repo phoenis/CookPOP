@@ -9989,9 +9989,9 @@ function renderAddSheet(){
           <input type="text" id="add-name" data-add-name placeholder="Es. Zucchine" value="${escapeAttr(d.nome || '')}" aria-label="Nome" autocomplete="off">
           <button type="button" class="add-scan" data-add-scan aria-label="Scansiona il codice a barre">${uiIcon('barcode')}</button>
         </div>
-        ${d.scanMsg ? `<div class="scan-result ${d.scanOk ? 'is-ok' : 'is-miss'}" role="status"><span class="scan-result-ic" aria-hidden="true">${d.scanOk ? '✓' : '!'}</span><span>${escapeHtml(d.scanMsg)}</span></div>` : ''}
-        ${suggHtml}
-        <div class="add-qty-row">
+        <div class="add-live-scan">${d.scanMsg ? `<div class="scan-result ${d.scanOk ? 'is-ok' : 'is-miss'}" role="status"><span class="scan-result-ic" aria-hidden="true">${d.scanOk ? '✓' : '!'}</span><span>${escapeHtml(d.scanMsg)}</span></div>` : ''}</div>
+        <div class="add-live-suggest">${suggHtml}</div>
+        <div class="add-qty-row" data-presence="${presence ? 1 : 0}">
           <span class="add-field-label">${presence ? 'Ce l\'hai?' : 'Quantità'}</span>
           ${presence ? `<span class="seg sheet-seg" role="group" aria-label="Ce l'hai?"><button type="button" class="${d.qty > 0 ? 'active' : ''}" data-add-presence="1" aria-pressed="${d.qty > 0}"><i class="seg-dot is-ok"></i>In casa</button><button type="button" class="${d.qty > 0 ? '' : 'active'}" data-add-presence="0" aria-pressed="${!(d.qty > 0)}"><i class="seg-dot is-no"></i>Finito</button></span>` : `<span class="qty-stepper">
             <button class="qty-btn" type="button" data-add-qty="-1" aria-label="Diminuisci">−</button>
@@ -10001,11 +10001,47 @@ function renderAddSheet(){
           <select class="add-unit" data-add-unit aria-label="Unità">${units.map(u=>`<option value="${u}" ${unit===u?'selected':''}>${escapeHtml(UNIT_SHORT[u] || u)}</option>`).join('')}</select>`}
         </div>
         <button type="button" class="add-details-toggle" data-add-details aria-expanded="${a.detailsOpen}">Altri dettagli: <b>${escapeHtml(addSheetSummary(a))}</b> <span class="add-chev" aria-hidden="true">${a.detailsOpen ? '⌃' : '⌄'}</span></button>
-        ${detail}
+        <div class="add-live-details">${detail}</div>
       </div>
       <div class="move-footer add-footer"><button type="button" class="btn is-solid" data-add-confirm>${name ? 'Aggiungi ' + escapeHtml(name.toLowerCase()) : 'Aggiungi'}</button></div>
     </div>
   </div>`;
+}
+// Mentre si scrive il nome nel foglio Aggiungi si aggiornano solo suggerimenti, dettagli e
+// pulsante, senza toccare il campo di testo: ridisegnare tutta la pagina ricreava l'input a ogni
+// lettera e, con la tastiera del telefono, la seconda lettera andava persa.
+function updateAddSheetLive(){
+  const a = state.addSheet; if(!a) return;
+  const tmp = document.createElement('div');
+  tmp.innerHTML = renderAddSheet();
+  const sheet = document.querySelector('.add-sheet');
+  if(!sheet || !tmp.querySelector('.add-sheet')){ render(); return; }
+  // Si tocca solo ciò che è cambiato: sostituire un elemento mentre ci si sta toccando sopra
+  // (es. il tasto "Altri dettagli" subito dopo aver scritto il nome) fa perdere il tocco.
+  ['.add-live-scan', '.add-live-suggest', '.add-live-details'].forEach(sel => {
+    const cur = sheet.querySelector(sel), nxt = tmp.querySelector(sel);
+    if(cur && nxt && cur.innerHTML !== nxt.innerHTML) cur.innerHTML = nxt.innerHTML;
+  });
+  const btn = sheet.querySelector('[data-add-confirm]'), nb = tmp.querySelector('[data-add-confirm]');
+  if(btn && nb && btn.textContent !== nb.textContent) btn.textContent = nb.textContent;
+  const tg = sheet.querySelector('.add-details-toggle'), ng = tmp.querySelector('.add-details-toggle');
+  if(tg && ng){
+    const b = tg.querySelector('b'), nbold = ng.querySelector('b');
+    if(b && nbold){ if(b.textContent !== nbold.textContent) b.textContent = nbold.textContent; } // il <b> resta lo stesso elemento
+    else if(tg.innerHTML !== ng.innerHTML) tg.innerHTML = ng.innerHTML;
+  }
+  // Riga della quantità: se cambia tipo (quantità / "Ce l'hai?") si rifà, altrimenti si
+  // aggiornano solo i valori, senza ricreare i campi (potrebbero avere il fuoco).
+  const row = sheet.querySelector('.add-qty-row'), nrow = tmp.querySelector('.add-qty-row');
+  if(row && nrow){
+    if(row.dataset.presence !== nrow.dataset.presence){ row.innerHTML = nrow.innerHTML; row.dataset.presence = nrow.dataset.presence; }
+    else {
+      const q = row.querySelector('#add-qty'), nq = nrow.querySelector('#add-qty');
+      if(q && nq && document.activeElement !== q) q.value = nq.value;
+      const u = row.querySelector('select[data-add-unit]'), nu = nrow.querySelector('select[data-add-unit]');
+      if(u && nu && u.value !== nu.value) u.value = nu.value;
+    }
+  }
 }
 function addSheetCommit(){
   const a = state.addSheet; if(!a) return;
@@ -10121,7 +10157,7 @@ document.addEventListener('input', e=>{
   if(t.matches && t.matches('[data-add-name]')){
     a.d.nome = t.value; a.suggestOpen = true; a.d.scanMsg = ''; a.d.scanOk = false;
     if(!a.luogoUser && !existingPantryFor(t.value)) a.d.luogo = inventoryGuessLuogo(t.value, classifyDept(t.value));
-    render();
+    updateAddSheetLive(); // non render(): ricreare il campo a ogni lettera sul telefono faceva perdere le lettere
   } else if(t.matches && t.matches('[data-add-qty-input]')){
     const n = parseFloat(String(t.value).replace(',', '.')); a.d.qty = Number.isNaN(n) ? 0 : Math.max(0, n);
   } else if(t.matches && t.matches('[data-add-per-new]')){ a.perNew = t.value; }
@@ -10141,7 +10177,8 @@ document.addEventListener('change', e=>{
   else if(t.matches('[data-add-scad]')){ a.d.scadenza = t.value; render(); }
   else if(t.matches('[data-add-name]')){
     // scritto a mano il nome di una voce che c'è già: stessi dati che se l'avessi scelta dall'elenco
-    if(existingPantryFor(a.d.nome)){ fillDraftFromPantry(a.d, a.d.nome.trim()); render(); }
+    // (senza render(): ridisegnare tutto qui ricreava il campo che l'utente stava per toccare)
+    if(existingPantryFor(a.d.nome)){ fillDraftFromPantry(a.d, a.d.nome.trim()); updateAddSheetLive(); }
   }
 });
 function newPantryDraft(home){

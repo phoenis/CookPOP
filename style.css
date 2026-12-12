@@ -2939,3 +2939,6 @@ html, body, button, .btn, input, select{ touch-action:manipulation; }
 /* "+ Aggiungi «…»" quando la ricerca in Spesa o in Dispensa non trova (o non trova esattamente) quel nome */
 .search-add-row{ display:flex; flex-direction:column; align-items:flex-start; gap:.125rem; width:calc(100% - 2 * var(--padding-page, 1rem)); margin:var(--space-small) var(--padding-page, 1rem); padding:var(--space-small) 0; border:0; background:transparent; color:var(--accent); font:inherit; font-size:var(--text-medium); font-weight:var(--weight-bold); text-align:left; cursor:pointer; }
 .search-add-row small{ color:var(--ink-light); font-size:var(--text-xsmall); font-weight:var(--weight-normal); }
+
+/* Foglio Aggiungi: contenitori aggiornati mentre si scrive (vedi updateAddSheetLive); non creano spazio */
+.add-live-scan, .add-live-suggest, .add-live-details{ display:contents; }
