@@ -5582,6 +5582,13 @@ test('Pollo e peperoni al vino bianco: secondo del catalogo con ingredienti, pas
   assert(/pranzo al lavoro/.test(r.avanzi), 'avanzi');
 });
 
+test('Biscotti di pan di zenzero: dolce del catalogo con 14 ingredienti, 8 passaggi e link', async ({ page }) => {
+  const r = await page.evaluate(() => { const n = 'Biscotti di pan di zenzero (gingerbread)', m = getRecipeMeta(n), d = getRecipeDetails(n); return { cat: m && [m.categoriaNew, m.tipologia, m.tempoBucket, m.freezerNew], ing: d.ingredienti.length, passi: d.procedimento.length, porz: d.porzioni, link: d.link }; });
+  eq(r.cat, ['dolci', 'dolce', 'lunga', 'congelabile']);
+  eq([r.ing, r.passi, r.porz], [14, 8, '15 biscotti circa']);
+  assert(/giallozafferano\.it\/Biscotti-di-Pan-di-zenzero/.test(r.link), 'link');
+});
+
 (async () => {
   const filter = process.argv[2] || '';
   const server = await startServer();
