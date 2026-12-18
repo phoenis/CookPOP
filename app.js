@@ -6413,15 +6413,15 @@ function setBackgroundInert(top){
   document.querySelectorAll('[data-dialog-inert]').forEach(el=>{ el.inert = false; el.removeAttribute('data-dialog-inert'); });
   if(!top) return;
   // Risalendo dalla finestra in cima fino a body, tutto ciò che le sta
-  // accanto diventa inerte (tranne il toast "Annulla", che deve restare
-  // toccabile anche a finestra aperta).
+  // accanto diventa inerte (tranne il toast "Annulla" e l'avviso del timer, che devono restare
+  // toccabili anche a finestra aperta).
   for(let node = top; node && node !== document.body; node = node.parentElement){
     const parent = node.parentElement;
     if(!parent) break;
     [...parent.children].forEach(sib=>{
       // Le schermate di accesso (login, famiglia, benvenuto) non si rendono mai
       // inerti: dopo "Esci" da una pagina aperta restavano senza poter scrivere.
-      if(sib === node || /^(SCRIPT|STYLE|LINK)$/.test(sib.tagName) || sib.classList.contains('undo-toast') || /^(login-gate|family-gate|welcome-gate)$/.test(sib.id)) return;
+      if(sib === node || /^(SCRIPT|STYLE|LINK)$/.test(sib.tagName) || sib.classList.contains('undo-toast') || sib.id === 'timer-alert' || /^(login-gate|family-gate|welcome-gate)$/.test(sib.id)) return;
       if(sib.contains(top)) return;
       sib.inert = true;
       sib.setAttribute('data-dialog-inert', '');
