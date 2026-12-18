@@ -5589,6 +5589,19 @@ test('Biscotti di pan di zenzero: dolce del catalogo con 14 ingredienti, 8 passa
   assert(/giallozafferano\.it\/Biscotti-di-Pan-di-zenzero/.test(r.link), 'link');
 });
 
+test('cucina: l\'avviso del timer finito si ferma anche con la modalità cucina aperta (tocco vero)', async ({ page }) => {
+  await page.evaluate(() => {
+    state.whatsNewSeenBy = Object.assign({}, state.whatsNewSeenBy, {[whatsNewViewerKey()]: WHATS_NEW.version});
+    state.customRecipes['Timer prova 2'] = { nome: 'Timer prova 2' };
+    state.recipeEdits['Timer prova 2'] = { ingredienti: [{ ingrediente: 'Pasta lunga', qta: '100 g' }], procedimento: ['Lessa la pasta per 10 minuti.', 'Servi.'] };
+    state.cookMode = { name: 'Timer prova 2', step: 0, ratio: 1 }; render();
+    document.querySelector('[data-cook-timer-start]').click();
+    state.cookTimer.end = Date.now() - 1000; timerTick();
+  });
+  await page.locator('[data-timer-stop]').click({ timeout: 3000 });
+  eq(await page.evaluate(() => !!document.getElementById('timer-alert')), false);
+});
+
 (async () => {
   const filter = process.argv[2] || '';
   const server = await startServer();
